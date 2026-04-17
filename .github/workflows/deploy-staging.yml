@@ -1,0 +1,44 @@
+name: Deploy Frontend to Staging
+
+on:
+  push:
+    branches:
+      - develop
+
+jobs:
+  deploy:
+    name: Build y Despliegue a AWS
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Descargar el código
+        uses: actions/checkout@v4
+
+      - name: Configurar Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20' # Ajusta si usan otra versión de Node en el frontend
+
+      - name: Instalar dependencias
+        run: npm install
+
+      - name: Compilar React (Build)
+        # Aquí conectamos el frontend con tu Debian local de pruebas
+        env:
+          REACT_APP_API_URL: https://api-staging.edufast.co
+        run: npm run build
+
+      - name: Configurar credenciales de AWS
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: us-east-1
+
+      - name: Sincronizar archivos a S3
+        run: |
+          aws s3 sync build/ s3://edufast-qa-staging-web --delete
+
+      - name: Invalidar caché de CloudFront
+        run: |
+          aws cloudfront create-invalidation --distribution-id ${{ secrets.CF_DISTRIBUTION_ID }} --paths "/*"
